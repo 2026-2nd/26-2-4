@@ -1,3 +1,69 @@
+# 서울 아파트 시장 국면별 특성 분석 — 모델링 V3
+
+기계학습기초 4조 · 모델링 작업 브랜치
+
+> 최신 분석은 V3 중첩 법정동 교차검증이다. 이 브랜치는 모델링 코드, 실행 방법, 검증 및 결과를 중심으로 안내한다. 데이터 생성 코드와 과거 실험은 재현성을 위해 보존한다.
+
+## 1. 핵심 결과
+
+| 항목 | 결과 |
+|---|---|
+| 데이터 | 원본 617,592건, V3 학습 대상 480,007건 / 255개 법정동 |
+| 목표 | 국면별 서울 대비 상대 로그 가격 변화 |
+| 비교 모델 | Ridge, Random Forest, CatBoost + 기준선 b0/b1 |
+| 검증 | 외부 5-fold / 내부 3-fold GroupKFold |
+| 결과 | 12개 분석표 모두 b1 대비 RMSE 감소; 60개 외부 fold 중 56개에서 CatBoost 선택 |
+| 해석 | 연식·세대수·상위 10 브랜드가 창/기울기 방식에서 공통 공격형 |
+| 한계 | 사후 분석이며 새 독립 외부 시험 없음; 현재 단지 정보 소급 및 거래 선택 편향 |
+
+## 2. 모델링 파일 바로가기
+
+| 순서 | 파일 / 폴더 | 역할 |
+|---|---|---|
+| 1 | [셀 생성](src/cells/) | 목표변수와 시점별 입력 특성 |
+| 2 | [V3 학습 코드](src/model/nested_v3.py) | 중첩 CV, 모델 선택, 평가 및 재적합 |
+| 3 | [공통 전처리](src/model/design.py) · [평가 함수](src/model/common.py) | fold별 특성 처리 및 지표 |
+| 4 | [실험 설정](config/) · [동 분할](data/splits/) | 고정 규칙 및 분할 |
+| 5 | [모델별 성능](reports/v3/metrics_all.csv) · [비교 구간](reports/v3/perf_bootstrap.csv) | 외부 fold 결과 및 짝지은 부트스트랩 |
+| 6 | [특성 효과](reports/v3/effects_baseline.csv) · [유형](reports/v3/types_baseline.csv) · [그림](reports/v3/figures/) | Ridge·SHAP 해석 |
+| 7 | [누수 점검](reports/leakage_audit_v3/audit_report_ko.txt) | 현재값 제외 비교 |
+| 8 | [V3 방법론](docs/nested_v3.md) · [테스트](tests/) | 검증 규칙 및 재현성 |
+| 9 | [V1](old/v1/README.md) · [V2](old/v2/README.md) | 이전 실험 이력 |
+
+## 3. 실행 방법
+
+저장소 루트에서 실행한다. Python 3.12(CI), 상세 라이브러리 버전은 아래 전체 연구 설명과 requirements.txt 참조.
+
+```bash
+python -m pip install -r requirements.txt
+python -m pytest -q
+python tools/verify_final.py
+python src/model/nested_v3.py build
+python src/model/nested_v3.py evaluate --table down_window
+```
+
+전체 12개 분석표 실행 및 결과 요약은 아래 전체 연구 설명의 실행 방법을 참고한다. 기존 결과를 덮어쓰지 않도록 변경 실험은 별도 출력 경로를 사용한다.
+
+## 4. 폴더 구성
+
+```text
+src/model/          최신 V3 모델링
+src/cells/          분석 단위 및 목표 생성
+config/             실험 설정
+data/splits/        법정동 분할
+reports/v3/         최신 결과 및 시각화
+reports/leakage_audit_v3/  누수 점검
+old/v1, old/v2/     이전 실험 (보존)
+tests/, tools/      검증 및 재현 스크립트
+```
+
+그 밖의 data/, src/eda/, src/pipeline/ 등은 공동 데이터 및 EDA 기반이므로 삭제하지 않는다. 최종 통합 설명은 [main README](https://github.com/2026-2nd/26-2-4/blob/main/README.md)에서도 확인할 수 있다.
+
+---
+
+<details>
+<summary>전체 연구 설명 및 상세 실행 방법 (기존 README 보존)</summary>
+
 # 🏙️ 시장 국면별 서울 아파트 특성 분석
 
 **어떤 특성의 아파트가 상승기에 서울보다 더 오르고, 하락기에 덜 떨어졌는가?**
@@ -466,3 +532,6 @@ python tools/v3_figures.py           # reports/v3/figures/*.png
 - Varma, S., & Simon, R. (2006). Bias in error estimation when using cross-validation for model selection. *BMC Bioinformatics*, 7, 91.
 - Roberts, D. R., et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography*, 40(8), 913–929.
 - 국토교통부 실거래가 공개시스템, 한국부동산원 R-ONE 공동주택 실거래가격지수, K-apt 공동주택관리정보시스템, 국토교통부 건축HUB 건축물대장 API.
+
+
+</details>
