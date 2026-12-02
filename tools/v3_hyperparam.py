@@ -30,6 +30,15 @@ def load_table(key):
     assert d.cell_id.is_unique and set(d.dong_id) <= allowed
     assert not set(d.dong_id) & excluded
     assert np.isfinite(d[['y', 'weight']]).all().all() and d.weight.gt(0).all()
+    saved = N.OUT/'evaluation'/key/'outer_predictions.csv.xz'
+    if saved.exists():
+        p = pd.read_csv(saved).sort_values('cell_id').reset_index(drop=True)
+        assert d.cell_id.equals(p.cell_id) and d.dong_id.equals(p.dong_id)
+        assert np.allclose(d.y, p.y) and np.allclose(d.weight, p.weight)
+        expected = np.full(len(d), -1)
+        for i, (_, b) in enumerate(GroupKFold(N.OUTER).split(d, groups=d.dong_id)):
+            expected[b] = i
+        assert np.array_equal(expected, p.outer_fold.to_numpy()), key
     return d
 
 
@@ -134,6 +143,9 @@ def plot():
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
+    sys.path.insert(0, str(ROOT/'src'))
+    from eda.plots import setup
+    setup()
     v = pd.read_csv(OUT/'validation_curves.csv', dtype={'value': str}, keep_default_na=False)
     i = pd.read_csv(OUT/'iteration_curve.csv')
     l = pd.read_csv(OUT/'learning_curve.csv')
@@ -145,11 +157,13 @@ def plot():
         for col, family in enumerate(GRIDS):
             ax = axes[row, col]
             g = v[(v.table == key) & (v.family == family)].reset_index(drop=True)
-            xs = np.arange(len(g))
+            xs = g.value.astype(float).to_numpy() if family == 'ridge' else np.arange(len(g))
+            if family == 'ridge':
+                ax.set_xscale('log')
             ax.plot(xs, g.train_RMSE, 'o--', label='Train')
             ax.plot(xs, g.val_RMSE, 'o-', label='Outer validation')
             j = int(g.val_RMSE.idxmin())
-            ax.scatter(j, g.val_RMSE.iloc[j], s=100, facecolors='none', edgecolors='black')
+            ax.scatter(xs[j], g.val_RMSE.iloc[j], s=100, facecolors='none', edgecolors='black')
             for k in xs[g.v3_candidate.astype(str).str.lower().eq('true')]:
                 ax.axvline(k, color='gray', linestyle=':', alpha=.6)
             ax.set_xticks(xs, ['∞' if x == 'None' else x for x in g.value], rotation=30)
