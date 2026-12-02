@@ -1,0 +1,146 @@
+name: V3 supplementary model diagnostics
+on:
+  push:
+    branches: ['model/training']
+    paths:
+      - '.github/workflows/v3-supplementary.yml'
+      - 'tools/v3_hyperparam.py'
+      - 'tools/v3_robustness.py'
+      - 'tools/v3_fairness.py'
+      - 'tools/v3_mlp.py'
+      - 'tools/v3_supplementary_report.py'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: v3-supplementary-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  diagnostics:
+    if: github.ref == 'refs/heads/model/training'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [hyperparam, extended, equal_weight, fairness, mlp]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q
+      - run: python tools/verify_final.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: v3-train-inputs
+          run-id: 45933482693
+          github-token: ${{ github.token }}
+          path: results/nested_v3
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v3-*_*
+          run-id: 45933482693
+          github-token: ${{ github.token }}
+          path: /tmp/v3-evaluation
+      - name: Restore original V3 out-of-fold predictions
+        shell: bash
+        run: |
+          mkdir -p results/nested_v3/evaluation
+          for dir in /tmp/v3-evaluation/v3-*; do
+            key=$(basename "$dir")
+            mv "$dir" "results/nested_v3/evaluation/${key#v3-}"
+          done
+          test "$(find results/nested_v3/evaluation -name outer_predictions.csv.xz | wc -l)" -eq 12
+          test "$(find results/nested_v3/tables -name '*.csv.xz' | wc -l)" -eq 12
+      - name: Verify restored V3 metrics
+        run: |
+          python - <<'PY'
+          import pathlib, sys
+          import numpy as np, pandas as pd
+          sys.path.insert(0, 'src/model')
+          import nested_v3 as N
+          expected = pd.read_csv('reports/v3/metrics_all.csv')
+          for key, g in expected.groupby('table'):
+              p = pd.read_csv(N.OUT/'evaluation'/key/'outer_predictions.csv.xz')
+              for row in g.itertuples():
+                  assert row.cells == len(p)
+                  calc = N.v1.metric_values(p.y, p[row.model], p.weight)
+                  for k, v in calc.items():
+                      assert np.isclose(v, getattr(row, k), rtol=1e-8, atol=1e-8, equal_nan=True), (key, row.model, k)
+          print('All 72 original metric rows verified.')
+          PY
+      - name: Run supplementary analysis
+        shell: bash
+        env:
+          TASK: ${{ matrix.task }}
+        run: |
+          case "$TASK" in
+            hyperparam)
+              python tools/v3_hyperparam.py run
+              python tools/v3_hyperparam.py plot
+              ;;
+            extended|equal_weight) python tools/v3_robustness.py --check "$TASK" ;;
+            fairness) python tools/v3_fairness.py ;;
+            mlp) python tools/v3_mlp.py ;;
+          esac
+          mkdir -p supplementary-output
+          case "$TASK" in
+            hyperparam)
+              mkdir -p supplementary-output/reports/v3/figures
+              cp -r reports/v3/hyperparam supplementary-output/reports/v3/
+              cp reports/v3/figures/fig4_validation_curves.png reports/v3/figures/fig5_learning_curves.png supplementary-output/reports/v3/figures/
+              ;;
+            extended|equal_weight)
+              mkdir -p supplementary-output/reports/v3/robustness
+              cp reports/v3/robustness/*_${TASK}.csv supplementary-output/reports/v3/robustness/
+              ;;
+            fairness|mlp)
+              mkdir -p supplementary-output/reports/v3
+              cp -r "reports/v3/$TASK" supplementary-output/reports/v3/
+              ;;
+          esac
+          if [ "$TASK" = hyperparam ]; then
+            python -m pip freeze > supplementary-output/requirements-lock.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supplementary-${{ matrix.task }}
+          path: supplementary-output/
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/model/training'
+    needs: diagnostics
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: model/training
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: supplementary-*
+          path: .
+          merge-multiple: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-lock.txt
+      - run: python tools/v3_supplementary_report.py
+      - run: python -m pytest -q && python tools/verify_final.py
+      - name: Commit only verified supplementary outputs
+        shell: bash
+        run: |
+          test "$(git branch --show-current)" = model/training
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add requirements-lock.txt reports/v3/hyperparam reports/v3/robustness reports/v3/fairness reports/v3/mlp reports/v3/figures/fig4_validation_curves.png reports/v3/figures/fig5_learning_curves.png
+          if ! git diff --cached --quiet; then
+            git commit -m 'model: 검증된 V3 보조 실험 결과 및 환경 고정'
+            git push origin HEAD:refs/heads/model/training
+          fi
