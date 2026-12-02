@@ -1,5 +1,6 @@
 """Supplementary robustness checks, adapted from tools/v3_effects.py.
 Extended controls and equal cell weights; no frozen V3 output is changed.
+Baseline-selected hyperparameters are held fixed to isolate each change.
 Full-table effect estimates are descriptive, not independent test scores.
 """
 import argparse
@@ -20,7 +21,7 @@ B = 500
 def wspearman(a, b, w):
     ok = np.isfinite(a) & np.isfinite(b)
     a, b, w = rankdata(a[ok]), rankdata(b[ok]), w[ok]
-    if a.std() == 0 or b.std() == 0: return np.nan
+    if len(a) < 2 or a.std() == 0 or b.std() == 0: return np.nan
     ma, mb = np.average(a, weights=w), np.average(b, weights=w)
     return np.average((a-ma)*(b-mb), weights=w) / np.sqrt(np.average((a-ma)**2, weights=w)*np.average((b-mb)**2, weights=w))
 
@@ -29,20 +30,17 @@ def wspearman(a, b, w):
 
 def run(variant, equal_weight, label):
     OUT.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(N.SEED)
     rows = []
     for key in TABLES:
+        # Identical bootstrap draws across scenarios for each table.
+        rng = np.random.default_rng(N.SEED)
         d = pd.read_csv(N.OUT/'tables'/f'{key}.csv.xz').sort_values('cell_id').reset_index(drop=True)
         allowed, excluded = N.eligible_groups()
         assert d.cell_id.is_unique and set(d.dong_id) <= allowed and not set(d.dong_id) & excluded
         if equal_weight:
             d['weight'] = 1.0
         sc = pd.read_csv(N.OUT/'evaluation'/key/'inner_scores.csv')
-        fin = sc[(sc.stage == 'final') & (sc.variant == variant)]
-        if equal_weight:
-            # Select on inner group CV under equal weights; never use outer scores.
-            fin = N.search(d, 'robustness_equal', key, [])
-            fin = fin[fin.variant.eq(variant)]
+        fin = sc[(sc.stage == 'final') & (sc.variant == 'baseline')]
         famcol = 'family' if 'family' in fin else 'model'
         gi = {fam: int(fin[fin[famcol] == fam].sort_values('rmse' if 'rmse' in fin else 'RMSE').iloc[0].grid_index) for fam in ('ridge', 'catboost')}
         x, _, cats, _ = N.fit_design(d, d, variant)
