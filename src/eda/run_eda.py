@@ -134,25 +134,26 @@ def write_tables(T, S, out=OUT):
     (out / 'summary.json').write_text(json.dumps(S, ensure_ascii=False, indent=1, default=_py) + '\n', encoding='utf-8')
 
 
-def make_figures(d, regimes, T, out=OUT):
+def make_figures(d, regimes, T, out=OUT, subtitle=None):
     from eda import plots
     fig = out / 'figures'
     fig.mkdir(parents=True, exist_ok=True)
     plots.setup()
     internal = list(coverage.INTERNAL)
-    return [
-        plots.fig_monthly_counts(T['01_건수_월별'], regimes, fig / '01_월별_거래건수_국면.png'),
-        plots.fig_missing(T['01_결측_열별'], fig / '02_열별_결측률.png'),
-        plots.fig_price_dist(d, fig / '03_가격_분포.png'),
-        plots.fig_district(T['02_가격_자치구별'], fig / '04_자치구별_㎡당가.png'),
-        plots.fig_price_vs(T['02_가격_면적구간별'], T['02_가격_층구간별'], T['02_가격_연식구간별'], fig / '05_가격_면적_층_연식.png'),
-        plots.fig_regime_counts(T['03_국면_건수'], regimes, fig / '06_국면별_거래건수.png'),
-        plots.fig_regime_price(T['03_국면_분포'], regimes, fig / '07_국면별_가격_면적_분포.png'),
-        plots.fig_composition(T['03_국면_거래구성'], regimes, fig / '08_국면별_거래구성.png', COMPOSITION_METRICS),
-        plots.fig_coverage_regime(T['04_특성_결측_국면별'], T['04_특성_결측_연도별'], list(coverage.FEATURES), fig / '09_특성_결측률_국면_연도.png'),
-        plots.fig_coverage_district(T['04_특성_결측_자치구별'], internal, fig / '10_특성_결측률_자치구.png'),
-        plots.fig_access(d, fig / '11_역_학교_거리_분포.png'),
-    ]
+    with plots.figure_scope(subtitle):
+        return [
+            plots.fig_monthly_counts(T['01_건수_월별'], regimes, fig / '01_월별_거래건수_국면.png'),
+            plots.fig_missing(T['01_결측_열별'], fig / '02_열별_결측률.png', total=len(d)),
+            plots.fig_price_dist(d, fig / '03_가격_분포.png'),
+            plots.fig_district(T['02_가격_자치구별'], fig / '04_자치구별_㎡당가.png'),
+            plots.fig_price_vs(T['02_가격_면적구간별'], T['02_가격_층구간별'], T['02_가격_연식구간별'], fig / '05_가격_면적_층_연식.png'),
+            plots.fig_regime_counts(T['03_국면_건수'], regimes, fig / '06_국면별_거래건수.png'),
+            plots.fig_regime_price(T['03_국면_분포'], regimes, fig / '07_국면별_가격_면적_분포.png'),
+            plots.fig_composition(T['03_국면_거래구성'], regimes, fig / '08_국면별_거래구성.png', COMPOSITION_METRICS),
+            plots.fig_coverage_regime(T['04_특성_결측_국면별'], T['04_특성_결측_연도별'], list(coverage.FEATURES), fig / '09_특성_결측률_국면_연도.png'),
+            plots.fig_coverage_district(T['04_특성_결측_자치구별'], internal, fig / '10_특성_결측률_자치구.png'),
+            plots.fig_access(d, fig / '11_역_학교_거리_분포.png'),
+        ]
 
 
 def main():
