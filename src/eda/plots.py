@@ -2,6 +2,9 @@
 
 색: 국면 구분(상승·조정·하락·회복) 4색은 색각 이상 구분을 확인한 조합이며, 국면 이름을 축에 항상 함께 적는다.
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -17,6 +20,17 @@ SIDE_COLOR = {'up': '#2a78d6', 'down': '#e34948', 'recovery': '#1baf7a', 'corr':
 SIDE_LABEL = {'up': '상승기', 'corr': '조정기', 'down': '하락기', 'recovery': '회복기'}
 SEQ = LinearSegmentedColormap.from_list('seq_blue', ['#f3f7fd', '#cde2fb', '#86b6ef', '#2a78d6', '#0d366b'])
 KOREAN_FONTS = ['Apple SD Gothic Neo', 'AppleGothic', 'Malgun Gothic', 'NanumGothic', 'Noto Sans CJK KR', 'Noto Sans KR']
+_SUBTITLE = ContextVar('eda_subtitle', default=None)
+
+
+@contextmanager
+def figure_scope(subtitle=None):
+    """Apply an explicit sample label only within one figure batch."""
+    token = _SUBTITLE.set(subtitle)
+    try:
+        yield
+    finally:
+        _SUBTITLE.reset(token)
 
 
 def setup():
@@ -52,7 +66,10 @@ def _note(fig, text, y=-0.02):
     fig.text(0.01, y, text, fontsize=8, color=INK2, ha='left', va='top')
 
 
-def _save(fig, path):
+def _save(fig, path, subtitle=None):
+    subtitle = subtitle or _SUBTITLE.get()
+    if subtitle:
+        fig.text(0.01, 1.04, subtitle, fontsize=10, color=INK2, ha='left', va='bottom')
     fig.savefig(path)
     plt.close(fig)
     return path
@@ -71,17 +88,17 @@ def fig_monthly_counts(monthly, regimes, path):
         ax.text(mid, top * 1.06, r.name, ha='center', va='bottom', fontsize=9, color=INK)
         ax.axvline(pd.to_datetime(m['계약년월_ym'].iloc[0]) - pd.Timedelta(days=15), color=GRID, lw=0.8)
     ax.set_ylim(0, top * 1.16)
-    ax.set_title('월별 거래 건수와 시장 국면 (2017-01 ~ 2026-10)')
+    ax.set_title(f'월별 거래 건수와 시장 국면 ({x.min():%Y-%m} ~ {x.max():%Y-%m})')
     ax.set_ylabel('거래 건수(건/월)')
     ax.set_xlabel('계약 월')
     ax.yaxis.set_major_formatter(lambda v, _: f'{v:,.0f}')
     ax.grid(axis='x', visible=False)
     _regime_legend(ax, regimes, loc='upper left', bbox_to_anchor=(0, -0.16), ncol=4)
-    _note(fig, '자료: 국토교통부 실거래(전처리 v5). 국면 경계: config/regime.yaml. 마지막 달은 신고가 덜 끝났을 수 있다.')
+    _note(fig, '자료: 국토교통부 실거래(전처리 v5). 국면 경계: config/regime.yaml. 마지막 달은 신고가 덜 끝났을 수 있다.', y=-0.15)
     return _save(fig, path)
 
 
-def fig_missing(missing, path):
+def fig_missing(missing, path, total=None):
     """열별 결측률(결측이 있는 열만)."""
     m = missing[missing['결측건수'] > 0].sort_values('결측률(%)')
     fig, ax = plt.subplots(figsize=(8.5, 0.3 * len(m) + 1.4))
@@ -90,7 +107,7 @@ def fig_missing(missing, path):
         ax.text(v + 0.8, y, f'{v:.2f}% ({n:,}건)', va='center', fontsize=8.5, color=INK2)
     ax.set_xlim(0, max(m['결측률(%)']) * 1.3)
     ax.set_title(f'열별 결측률 — 43열 중 결측이 있는 {len(m)}개 열')
-    ax.set_xlabel('결측률(%, 전체 617,592건 대비)')
+    ax.set_xlabel(f'결측률(%, 분석 대상 {total:,}건 대비)' if total is not None else '결측률(%, 입력 거래 전체 대비)')
     ax.grid(axis='y', visible=False)
     return _save(fig, path)
 
@@ -212,7 +229,9 @@ def fig_composition(comp, regimes, path, metrics):
         ax.bar(t['국면'], t[m], color=col, width=0.62)
         ax.axhline(allrow[m], color=INK, lw=1, ls=(0, (4, 3)))
         for i, v in enumerate(t[m]):
-            ax.text(i, v, f'{v:.1f}', ha='center', va='bottom', fontsize=8, color=INK)
+            ax.annotate(f'{v:.1f}', (i, v), xytext=(0, 5), textcoords='offset points',
+                        ha='center', va='bottom', fontsize=8, color=INK,
+                        bbox=dict(facecolor=SURFACE, edgecolor='none', pad=1.2), zorder=5)
         ax.set_ylim(0, max(t[m].max(), allrow[m]) * 1.22)
         ax.set_title(m.replace(' 비중(%)', ''), fontsize=10)
         ax.set_ylabel('거래 비중(%)', fontsize=8.5)
@@ -259,7 +278,7 @@ def fig_coverage_regime(by_regime, by_year, feats, path):
     cb = fig.colorbar(im, ax=axes, fraction=0.025, pad=0.02)
     cb.set_label('결측률(%)')
     cb.outline.set_visible(False)
-    _note(fig, '칸의 숫자 = 그 국면(연도) 거래 중 값이 빈 비율(%). 입지 4개 특성은 좌표가 없는 358건에서만 빈다.')
+    _note(fig, '칸의 숫자 = 그 국면(연도) 거래 중 값이 빈 비율(%). 입지 4개 특성은 좌표가 없는 거래에서 빈다.')
     return _save(fig, path)
 
 
@@ -293,5 +312,5 @@ def fig_access(d, path):
         ax.yaxis.set_major_formatter(lambda v, _: f'{v:,.0f}')
         ax.xaxis.set_major_formatter(lambda v, _: f'{v:,.0f}')
         ax.grid(axis='x', visible=False)
-    _note(fig, '계약일에 운영 중이던 역·학교 기준 직선거리(도보 거리 아님). 좌표가 없는 358건 제외. 상위 0.5%는 마지막 구간에 합쳤다.')
+    _note(fig, '계약일에 운영 중이던 역·학교 기준 직선거리(도보 거리 아님). 좌표가 없는 거래 제외. 상위 0.5%는 마지막 구간에 합쳤다.')
     return _save(fig, path)

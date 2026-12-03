@@ -126,6 +126,15 @@ tests/, tools/      검증 및 재현 스크립트
 
 > ⚠️ 이 연구는 **미래 가격 예측이나 투자 판단 도구가 아니다.** 이미 지나간 국면을 사후에 분석한 것이고, 결과는 인과가 아닌 연관 관계다.
 
+### 1-1. 관련 연구
+
+- **헤도닉 가격모형:** Rosen(1974)은 상품 특성별 암묵가격을 다루는 틀을 제시했다.
+  우리 연구와 다른 점은 특성에 따른 가격 **수준** 대신, 국면별 서울 대비 상대 가격 **변화**를 설명한다는 것이다.
+- **주택가격지수·반복매매:** Case & Shiller(1987)는 반복 거래 자료로 주택가격 변화를 측정하는 지수를 구성했다.
+  우리 연구는 동일 주택의 반복매매지수를 새로 추정하지 않고, 단지×면적 셀의 변화를 공식 서울 지수에 상대화한 y를 사용한다.
+- **머신러닝 예측·공간 검증:** 나성호·김종우(2019)는 강남구 아파트의 회귀·RF·SVM을, 김승현 외(2022)는 서울 아파트의 RF·MARS·패널고정효과를 비교했다. Roberts et al.(2017)은 의존 구조에 맞춘 블록 교차검증을 권고했다.
+  우리 연구와 다른 점은 절대가격 예측보다 국면별 특성 해석이 목적이며, 법정동을 격리한 중첩 교차검증을 사용한다는 것이다. 이는 과거 탐색의 영향이나 새 외부 검증의 부재까지 해소하지는 않는다. 문헌의 서지정보·원문 링크는 §13에 있다.
+
 ---
 
 ## 2. 데이터
@@ -169,14 +178,32 @@ flowchart LR
 
 ### 2-3. 데이터 특성 (EDA)
 
+**학습 동 255개만 사용한 V3 EDA:** 2017-01~2026-08의 480,007건이다. 기존 시험 동 64개는 제외하고, 공식 지수 마지막 월 이후 거래도 제외했다. 아래 숫자와 그림은 [같은 실행의 표·요약](reports/v3/eda/)에서 계산했다.
+
 | 관찰 | 의미 |
 |---|---|
-| 상승기 3개 거래가 84.5%, 하락기 2.58%(15,948건), 조정기 1.92%(11,875건) | 하락 쪽 국면은 표본이 작다 |
-| 하락기 거래는 60㎡ 이하 53.3%(전체 41.0%), 300세대 미만 45.2%(전체 28.2%) | 국면마다 **거래된 아파트 구성 자체가 다르다** → 원시 가격 중앙값을 시장 변화로 읽으면 안 된다 |
-| 하락기에 전체 단지의 45.9%만 거래됨 | 거래가 있는 셀만 y를 만들 수 있다 → 선택 편향 가능성 |
-| 거래금액 왜도 3.91 | 긴 꼬리 분포 → 로그 가격 사용 |
+| 상승기 3개 거래가 84.6%, 하락기 2.47%(11,866건), 조정기 1.89%(9,094건) | 하락 쪽 국면은 표본이 작다 |
+| 하락기 거래는 60㎡ 이하 51.3%(전체 40.7%), 300세대 미만 42.1%(전체 26.9%) | 국면마다 **거래된 아파트 구성 자체가 다르다** → 원시 가격 중앙값을 시장 변화로 읽으면 안 된다 |
+| 하락기에 관측 단지의 46.2%만 거래됨 | 단지의 거래 여부와 셀의 y 확보는 다르다. 양쪽 창 등 목표 조건을 통과하면 표본이 더 줄어든다(§9) |
+| 거래금액 왜도 4.03 | 긴 꼬리 분포 → 로그 가격 사용 |
 
-EDA 전체는 [EDA 보고서(V2, 전체 자료)](old/v2/README.md)에 있다. V3 모델에서는 같은 EDA를 **학습 동 자료로만** 다시 계산했다(§8).
+![학습 동 월별 거래 건수](reports/v3/eda/figures/01_월별_거래건수_국면.png)
+
+그림 EDA-01. 학습 동 255개·480,007건의 월별 거래량과 고정 시장 국면을 표시했다(전처리 v5, 2026-08까지).
+
+![학습 동 가격 분포](reports/v3/eda/figures/03_가격_분포.png)
+
+그림 EDA-03. 같은 학습 거래의 거래금액·㎡당 가격 분포다. 전 기간 명목가격이며 로그 눈금과 중앙값을 함께 표시했다.
+
+![학습 동 국면별 거래 구성](reports/v3/eda/figures/08_국면별_거래구성.png)
+
+그림 EDA-08. 같은 학습 거래의 면적·연식·세대수 등 국면별 구성이다. 점선은 학습 거래 전체 비중이며, 세대수·연식·역 거리는 값이 있는 거래 기준이다.
+
+![학습 동 특성 결측률](reports/v3/eda/figures/09_특성_결측률_국면_연도.png)
+
+그림 EDA-09. 같은 학습 거래에서 특성별 결측률을 국면·계약연도별로 비교했다.
+
+나머지 그림을 포함한 [EDA 그림 11개와 대표성 그림](reports/v3/eda/figures/), [계산 표](reports/v3/eda/tables/), [실행·표본 정의](reports/v3/eda/README.md)를 제공한다. 과거 [V2 전체 자료 EDA](old/v2/README.md)는 보존 기록이다.
 
 ---
 
@@ -428,7 +455,7 @@ SHAP 중요도는 크기만 알려 준다. 방향(더 오르게 하는지, 덜 �
 1. **연관 관계일 뿐이다.** 구축·대단지·브랜드·강남은 서로 겹치고, 재건축 진행·학군·조망 같은 관측하지 못한 요인이 있다.
 2. **현재값 가정.** 세대수·주차·난방·복도·시공사는 현재값을 과거 전체에 적용했다. 브랜드 기준(2025년 시공능력평가)도 현재 기준이다.
 3. **하락 쪽 국면이 적다.** 하락기 1개와 짧은 조정기 1개뿐이다. 2006년부터 늘리면 하락 쪽 국면이 4개가 된다(원자료 추가 필요).
-4. **거래 선택 편향.** 거래가 있는 셀만 y를 만들 수 있다. 하락기는 거래가 적어 남은 셀이 대단지·거래 빈번 단지 쪽으로 쏠릴 수 있다.
+4. **거래 선택 편향.** 학습 동에서 관측되고 국면 시작에 준공된 셀 중, 하락기 창 방식의 V3 분석표에는 2,219/18,794셀(11.8%)만 남는다. y 있음/없음 집단의 세대수 중앙값은 606/57세대, 1,000세대 이상 비율은 30.1/4.2%, 상위10 브랜드는 24.8/8.3%, 강남3구는 15.1/25.5%다. **결과는 거래가 있는 중·대단지 중심으로 해석해야 한다.** 여기서 y 있음은 목표·특성 조건을 통과해 V3 표에 포함된 셀이며, 분모는 원자료에서 관측된 셀이다(기간 내 미거래 단지 전수 아님). [6개 국면×2개 방식 비교표](reports/v3/eda/selection_bias.csv) · [그림 EDA-12: 표본 대표성](reports/v3/eda/figures/12_표본_대표성.png).
 5. **사후 분석이다.** 국면 경계와 y는 국면이 끝난 뒤에 알 수 있다. 시점별 미래 예측 검증은 하지 않았다.
 6. **새 외부 검증이 없다.** V3는 내부 중첩 교차검증이다. 과거 탐색의 영향은 재분할로 완전히 없앨 수 없다.
 7. **데이터 품질.** 주차 0으로 기록된 대단지 13곳(4,550건)은 오류 가능성이 크다. 사용승인일 일자 "00" 17건, 동(棟) 미공개(2022년 이전)도 있다.
@@ -520,14 +547,20 @@ python tools/v3_figures.py           # reports/v3/figures/*.png
 
 - Bry, G., & Boschan, C. (1971). *Cyclical Analysis of Time Series: Selected Procedures and Computer Programs.* NBER.
 - Harding, D., & Pagan, A. (2002). Dissecting the cycle: a methodological investigation. *Journal of Monetary Economics*, 49(2), 365–381.
-- Case, K. E., & Shiller, R. J. (1987). Prices of single-family homes since 1970: new indexes for four cities. *New England Economic Review*.
-- Rosen, S. (1974). Hedonic prices and implicit markets. *Journal of Political Economy*, 82(1), 34–55.
+- Case, K. E., & Shiller, R. J. (1987). Prices of single-family homes since 1970: new indexes for four cities. *New England Economic Review*, September/October, 45–56. [연준 서지 기록](https://www.fedinprint.org/item/fedbne/41198), [동명 저자 토론논문](https://elischolar.library.yale.edu/cowles-discussion-paper-series/1094/).
+- Rosen, S. (1974). Hedonic prices and implicit markets: product differentiation in pure competition. *Journal of Political Economy*, 82(1), 34–55. [출판사·DOI](https://doi.org/10.1086/260169).
 - Hoerl, A. E., & Kennard, R. W. (1970). Ridge regression: biased estimation for nonorthogonal problems. *Technometrics*, 12(1), 55–67.
 - Breiman, L. (2001). Random forests. *Machine Learning*, 45, 5–32.
 - Prokhorenkova, L., et al. (2018). CatBoost: unbiased boosting with categorical features. *NeurIPS*.
 - Lundberg, S. M., & Lee, S.-I. (2017). A unified approach to interpreting model predictions. *NeurIPS*.
 - Varma, S., & Simon, R. (2006). Bias in error estimation when using cross-validation for model selection. *BMC Bioinformatics*, 7, 91.
-- Roberts, D. R., et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography*, 40(8), 913–929.
+- Roberts, D. R., et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography*, 40(8), 913–929. [DOI](https://doi.org/10.1111/ecog.02881).
+- 나성호, 김종우. (2019). 공공데이터를 활용한 아파트 매매 가격 결정 모형의 예측 능력 비교: 서울 강남구 지역을 중심으로. *한국지적정보학회지*, 21(1), 3–12. [KCI 서지·초록](https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART002461518), DOI: 10.46416/JKCIA.2019.04.21.1.3.
+- 김승현, 김원혁, 이윤수. (2022). 머신러닝과 패널고정효과를 활용한 아파트 실거래가 예측. *주택연구*, 30(1), 43–69. [KCI 서지·초록](https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART002815490), DOI: 10.24957/hsr.2022.30.1.43.
 - 국토교통부 실거래가 공개시스템, 한국부동산원 R-ONE 공동주택 실거래가격지수, K-apt 공동주택관리정보시스템, 국토교통부 건축HUB 건축물대장 API.
 
+
+
+
+국내 논문 두 편의 저자·연도·학술지·권호·페이지·DOI와 요약은 KCI에서 직접 확인했다(2026-12-02).
 
