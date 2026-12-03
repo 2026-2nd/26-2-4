@@ -61,9 +61,6 @@ tests/, tools/      검증 및 재현 스크립트
 
 ---
 
-<details>
-<summary>전체 연구 설명 및 상세 실행 방법 (기존 README 보존)</summary>
-
 # 🏙️ 시장 국면별 서울 아파트 특성 분석
 
 **어떤 특성의 아파트가 상승기에 서울보다 더 오르고, 하락기에 덜 떨어졌는가?**
@@ -534,4 +531,3 @@ python tools/v3_figures.py           # reports/v3/figures/*.png
 - 국토교통부 실거래가 공개시스템, 한국부동산원 R-ONE 공동주택 실거래가격지수, K-apt 공동주택관리정보시스템, 국토교통부 건축HUB 건축물대장 API.
 
 
-</details>
