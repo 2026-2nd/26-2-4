@@ -1,66 +1,3 @@
-# 서울 아파트 시장 국면별 특성 분석 — 모델링 V3
-
-기계학습기초 4조 · 모델링 작업 브랜치
-
-> 최신 분석은 V3 중첩 법정동 교차검증이다. 이 브랜치는 모델링 코드, 실행 방법, 검증 및 결과를 중심으로 안내한다. 데이터 생성 코드와 과거 실험은 재현성을 위해 보존한다.
-
-## 1. 핵심 결과
-
-| 항목 | 결과 |
-|---|---|
-| 데이터 | 원본 617,592건, V3 학습 대상 480,007건 / 255개 법정동 |
-| 목표 | 국면별 서울 대비 상대 로그 가격 변화 |
-| 비교 모델 | Ridge, Random Forest, CatBoost + 기준선 b0/b1 |
-| 검증 | 외부 5-fold / 내부 3-fold GroupKFold |
-| 결과 | 12개 분석표 모두 b1 대비 RMSE 감소; 60개 외부 fold 중 56개에서 CatBoost 선택 |
-| 해석 | 연식·세대수·상위 10 브랜드가 창/기울기 방식에서 공통 공격형 |
-| 한계 | 사후 분석이며 새 독립 외부 시험 없음; 현재 단지 정보 소급 및 거래 선택 편향 |
-
-## 2. 모델링 파일 바로가기
-
-| 순서 | 파일 / 폴더 | 역할 |
-|---|---|---|
-| 1 | [셀 생성](src/cells/) | 목표변수와 시점별 입력 특성 |
-| 2 | [V3 학습 코드](src/model/nested_v3.py) | 중첩 CV, 모델 선택, 평가 및 재적합 |
-| 3 | [공통 전처리](src/model/design.py) · [평가 함수](src/model/common.py) | fold별 특성 처리 및 지표 |
-| 4 | [실험 설정](config/) · [동 분할](data/splits/) | 고정 규칙 및 분할 |
-| 5 | [모델별 성능](reports/v3/metrics_all.csv) · [비교 구간](reports/v3/perf_bootstrap.csv) | 외부 fold 결과 및 짝지은 부트스트랩 |
-| 6 | [특성 효과](reports/v3/effects_baseline.csv) · [유형](reports/v3/types_baseline.csv) · [그림](reports/v3/figures/) | Ridge·SHAP 해석 |
-| 7 | [누수 점검](reports/leakage_audit_v3/audit_report_ko.txt) | 현재값 제외 비교 |
-| 8 | [V3 방법론](docs/nested_v3.md) · [테스트](tests/) | 검증 규칙 및 재현성 |
-| 9 | [V1](old/v1/README.md) · [V2](old/v2/README.md) | 이전 실험 이력 |
-
-## 3. 실행 방법
-
-저장소 루트에서 실행한다. Python 3.12(CI), 상세 라이브러리 버전은 아래 전체 연구 설명과 requirements.txt 참조.
-
-```bash
-python -m pip install -r requirements.txt
-python -m pytest -q
-python tools/verify_final.py
-python src/model/nested_v3.py build
-python src/model/nested_v3.py evaluate --table down_window
-```
-
-전체 12개 분석표 실행 및 결과 요약은 아래 전체 연구 설명의 실행 방법을 참고한다. 기존 결과를 덮어쓰지 않도록 변경 실험은 별도 출력 경로를 사용한다.
-
-## 4. 폴더 구성
-
-```text
-src/model/          최신 V3 모델링
-src/cells/          분석 단위 및 목표 생성
-config/             실험 설정
-data/splits/        법정동 분할
-reports/v3/         최신 결과 및 시각화
-reports/leakage_audit_v3/  누수 점검
-old/v1, old/v2/     이전 실험 (보존)
-tests/, tools/      검증 및 재현 스크립트
-```
-
-그 밖의 data/, src/eda/, src/pipeline/ 등은 공동 데이터 및 EDA 기반이므로 삭제하지 않는다. 최종 통합 설명은 [main README](https://github.com/2026-2nd/26-2-4/blob/main/README.md)에서도 확인할 수 있다.
-
----
-
 # 🏙️ 시장 국면별 서울 아파트 특성 분석
 
 **어떤 특성의 아파트가 상승기에 서울보다 더 오르고, 하락기에 덜 떨어졌는가?**
@@ -141,16 +78,21 @@ tests/, tools/      검증 및 재현 스크립트
 
 ### 2-1. 출처
 
-| 자료 | 출처 | 쓰는 곳 |
-|---|---|---|
-| 아파트 매매 실거래 2017.01–2026.10 | 국토교통부 실거래가 공개시스템 (https://rt.molit.go.kr) | 가격, 면적, 층, 계약일, 건축년도 |
-| 공동주택 단지 정보 | K-apt 공동주택관리정보시스템 (서울 열린데이터광장) | 세대수, 주차, 난방, 복도, 시공사, 사용승인일 |
-| 건축물대장 | 국토교통부 건축HUB (공공데이터포털 `BldRgstHubService`) | K-apt에 없는 단지의 세대수·주차·사용승인일 |
-| 주소 좌표 | 카카오 로컬 API | 단지 좌표가 없는 주소 6,721개 |
-| 철도역·학교 | 역 좌표·개통 이력, 학교 위치·설립·폐교 이력 | 계약 시점에 운영 중인 시설까지의 거리 |
-| 공동주택 실거래가격지수 | 한국부동산원 R-ONE (https://www.reb.or.kr/r-one) | 국면 경계, 서울 평균 변화 |
-| 기준금리·정책 연혁 | 한국은행, KB부동산 데이터허브 | 국면 해석용(경계 결정에는 쓰지 않음) |
-| 토지거래허가구역 | 서울시 고시 | 국면 시작 시점 지정 여부 |
+| 자료 | 출처 (URL) | 받은 날짜 | 라이선스·이용조건 | 쓰는 곳 |
+|---|---|---|---|---|
+| 아파트 매매 실거래 2017.01–2026.10 | 국토교통부 실거래가 공개시스템 [조건별 자료제공](https://rt.molit.go.kr/pt/xls/xls.do) | 2017–2019년분 2026-11-03, 2020–2026년분 2026-11-02 | 공공데이터. 같은 자료의 공공데이터포털 표시: [이용허락범위 제한 없음](https://www.data.go.kr/data/15126469/openapi.do) | 가격, 면적, 층, 계약일, 건축년도 |
+| 공동주택 단지 정보 (K-apt) | 서울 열린데이터광장 [OA-15818 서울시 공동주택 아파트 정보](https://data.seoul.go.kr/dataList/OA-15818/S/1/datasetView.do) | 2026-11-01 | 공공누리 1유형 (출처표시, 상업적 이용·변경 가능) | 세대수, 주차, 난방, 복도, 시공사, 사용승인일 |
+| 건축물대장 | 공공데이터포털 [국토교통부_건축HUB_건축물대장정보 서비스](https://www.data.go.kr/data/15134735/openapi.do) | 2026-11-10 (조회 완료) | 이용허락범위 제한 없음 | K-apt에 없는 단지의 세대수·주차·사용승인일 |
+| 주소 좌표 | [카카오 로컬 API](https://developers.kakao.com/docs/latest/ko/local/dev-guide) 주소 검색 | 2026-11-08 | 카카오 운영정책 적용 (아래 주 참고) | 단지 좌표가 없는 주소 6,721개 |
+| 철도역 좌표 | 국가철도공단 철도산업정보센터 [역사 정보](https://data.kric.go.kr/rips/M_01_01/detail.do?id=32) + 개통 이력(`config/access_history/`) | 2026-11-03 이전 (파일 기준일 2026-06-30) | 공공데이터포털 [이용정책](https://www.data.go.kr/ugs/selectPortalPolicyView.do) (출처 표시) | 계약 시점에 운영 중인 역까지의 거리 |
+| 학교 위치 | 공공데이터포털 [전국초중등학교위치표준데이터](https://www.data.go.kr/data/15021148/standard.do) + 폐교 이력(`config/access_history/`) | 2026-11-03 이전 (데이터 기준일 2026-10-01) | 공공데이터포털 [이용정책](https://www.data.go.kr/ugs/selectPortalPolicyView.do) (출처 표시) | 계약 시점에 운영 중인 학교까지의 거리 |
+| 공동주택 실거래가격지수·주택가격동향조사 | 한국부동산원 [R-ONE](https://www.reb.or.kr/r-one) | 2026-11-04 | R-ONE [이용약관](https://www.reb.or.kr/r-one/portal/intro/userAgreementPage.do) 제10조: 저작자·출처 표시 조건으로 자유 이용 | 국면 경계, 서울 평균 변화 |
+| 기준금리·정책 연혁 | [한국은행 기준금리 추이](https://www.bok.or.kr/portal/singl/baseRate/list.do?dataSeCd=01&menuNo=200643), [KB부동산 데이터허브 정책연혁](https://data.kbland.kr/publicdata/real-estate-policy) | 2026-11-04 | 날짜·금리 등 사실 정보만 표로 정리, 원문은 재배포하지 않음 (출처 표시) | 국면 해석용(경계 결정에는 쓰지 않음) |
+| 토지거래허가구역 | 서울시 고시 | 2026-11-07 | 고시는 저작권법 제7조에 따라 보호 대상이 아님 | 국면 시작 시점 지정 여부 |
+| 시공능력평가 상위 10개사 | 국토교통부 2025년 시공능력평가 공시 | 2026-11-07 | 업체명(사실 정보)만 사용 | 시공사·브랜드 특성 |
+
+- **받은 날짜 근거:** 실거래 2020–2026은 [`download_manifest.json`](reports/seoul_sales_2020_2026/download_manifest.json)의 수집 시각(UTC 2026-11-01 15:38 = 한국시간 11-02), 2017–2019는 원본 CSV 파일명의 내려받은 시각, K-apt는 [`complex_download_log.json`](reports/complex_download_log.json)이다. 역·학교는 수집 시각이 기록되지 않아 자료 기준일과 2017–2019 확장 작업일(11-03)을 적었다. 나머지는 작업 기록 날짜다.
+- **카카오 좌표:** 카카오 운영정책은 로컬 API 응답을 저장해 다시 쓰는 것을 허용하지 않는다(실시간 호출 원칙). `data/geocoding/kakao_geocode_results.csv`는 전처리 재현 기록으로 두었으며, 공개 저장소 유지 여부를 검토하고 있다. 필요하면 공공 주소 좌표 API로 바꿔 다시 만들 수 있다.
 
 개인정보는 없다. 실거래 자료에는 호수와 거래 당사자 정보가 없다. API 키는 저장소에 없고 환경변수로만 쓴다. 자료별 세부 내용은 [데이터 규격](docs/data.md)에 있다.
 
@@ -326,11 +268,43 @@ flowchart TD
 | 랜덤포레스트 | 트리 평균 앙상블. 비선형·상호작용 | (깊이 8, 잎 10), (제한 없음, 잎 20) |
 | CatBoost | 부스팅 트리. 범주형·결측 처리 | 깊이 ∈ {4, 6} (300회, 학습률 0.05) |
 
+**모델 선택 이유**
+- **b0·b1 (기준선):** b0는 "서울과 똑같이 움직인다"는 무정보 예측이다. y의 가중평균이 0에 가까워 R²도 0 근처가 된다. b1은 "어느 구냐"만 쓰는 예측으로, 아파트 특성이 위치 이상의 정보를 더하는지 판단하는 기준이다.
+- **Ridge:** 가장 단순한 선형 모델이다. 계수로 효과의 방향을 해석하고, 서로 상관이 높은 특성(연식·세대수·브랜드)을 L2 규제로 안정시킨다.
+- **랜덤포레스트:** 배깅 기반 비선형 모델이다. 상호작용을 잡고, 트리를 평균해 과적합에 비교적 강하다.
+- **CatBoost:** 부스팅 기반 모델이다. 범주형(자치구·난방·복도)과 결측을 그대로 다루고, 작은 표형 데이터에서 성능이 좋다.
+- **같은 조건 비교:** 모든 모델이 같은 셀 표·같은 법정동 fold·같은 가중치·같은 지표로 비교된다. 안쪽 3-fold가 validation(선택), 바깥 5-fold가 test(평가) 역할이다.
+- **딥러닝을 주 모델로 쓰지 않은 이유:** 셀 표가 2,219–8,924행인 작은 표형 데이터이고 목적이 특성 효과의 해석이다. 보조 비교로 MLP를 돌렸고 6개 국면 모두 CatBoost보다 낮았다(§7-1).
+
 **지표:** 모두 셀 가중치를 반영한다.
 - RMSE·MAE: 단위 %p, 낮을수록 좋다.
 - 순위상관: 예측 순위와 실제 순위의 일치도.
 - 상·하위 20% 차이: 모델이 상위 20%로 예측한 셀과 하위 20%로 예측한 셀의 실제 y 차이.
 - R² = 1 − MSE / y 분산.
+
+### 6-3. 하이퍼파라미터와 과적합 진단
+
+V3 선택을 바꾸지 않는 **진단**이다. 대표 표 3개(상승기 ②·하락기·상승기 ③, 창 방식, baseline 사양)에서 V3와 같은 바깥 5-fold로 학습 RMSE와 검증 RMSE(바깥 fold)를 비교했다. 한 번에 하이퍼파라미터 하나만 바꾸고 나머지는 V3 값으로 고정했다.
+
+![검증 곡선](reports/v3/figures/fig4_validation_curves.png)
+
+*그림 4. 하이퍼파라미터별 학습·검증 가중 RMSE. 두 선의 간격이 벌어지면 과적합, 둘 다 높으면 과소적합이다. 동그라미는 검증 최저, 점선은 V3 후보.*
+
+![반복 수와 학습 곡선](reports/v3/figures/fig5_learning_curves.png)
+
+*그림 5. 왼쪽: CatBoost 반복 수(깊이 6)별 오차. 오른쪽: 학습에 쓴 법정동 비율별 오차.*
+
+| 모델 | 바꾼 값 | 관찰 |
+|---|---|---|
+| Ridge | α 0.01–10,000 | 학습·검증 오차가 함께 높고 간격이 작다 → **과소적합**. α ≥ 1,000이면 둘 다 오른다. 검증 최저는 α 10–100 |
+| 랜덤포레스트 | 최대 깊이 2–제한 없음 | 깊어질수록 학습 오차만 크게 줄어 간격이 커진다(상승기 ③ 깊이 2: 12.14/13.06 → 제한 없음: 7.10/10.71). 검증은 깊이 8 이후 거의 평평 |
+| CatBoost | 깊이 2–10 | 검증 최저가 깊이 4–8(하락기 4: 9.00, 상승기 ② 8: 8.45, 상승기 ③ 8: 9.28). V3 후보 {4, 6}의 최저와 차이는 0.11%p 이하 |
+| CatBoost | 반복 수 25–1,000 | 검증 최저 175회(하락기, 9.02)·325회(상승기 ②, 8.50)·1,000회(상승기 ③, 9.32). V3의 300회와 차이는 0.07%p 이하이고, 그 뒤로는 학습 오차만 줄어든다 |
+| CatBoost | 학습 법정동 20–100% | 동이 늘수록 검증 오차가 준다(상승기 ② 10.69 → 8.51, 하락기 10.75 → 9.03, 상승기 ③ 11.43 → 9.39). 자료가 늘면 조금 더 나아질 여지가 있다 |
+
+- **결론:** V3가 비교한 후보(Ridge α 1·100, CatBoost 깊이 4·6, 300회)는 적정 구간 안에 있었다. Ridge의 과소적합과 트리 모델의 우위는 효과가 비선형이라는 §7-1의 해석과 맞는다.
+- 진단의 랜덤포레스트 "제한 없음"은 잎 최소 표본을 10으로 고정해 V3 후보(20)와 다르다.
+- 원자료: [`reports/v3/hyperparam/`](reports/v3/hyperparam/) (검증 곡선·반복 수·학습 곡선 CSV와 [요약](reports/v3/hyperparam/summary.md))
 
 ---
 
@@ -370,6 +344,11 @@ flowchart TD
 - CatBoost는 Ridge보다 10개 표에서 유의하게 좋고, 조정기 2개 표에서만 차이가 없다. 트리 모델이 크게 앞선다는 것은 특성 효과가 **비선형이거나 서로 얽혀 있다**는 뜻이다(예: 연식과 가격의 U자 관계).
 - **설명력 순서:** 상승기 ② > 상승기 ③ > 상승기 ①·하락기·회복기 > 조정기. 조정기는 6개월로 짧고 변화폭이 작아 예측이 어렵다.
 - **하락기:** 자치구만으로는 4~5%만 설명되지만 특성을 넣으면 39~40%가 된다.
+
+**보조 비교: MLP (딥러닝)**
+- scikit-learn `MLPRegressor`(은닉층 64·32, ReLU, Adam, 최대 300회)를 V3와 같은 바깥 fold로 평가했다. 구조는 고정했고 바깥 fold로 튜닝하지 않았다.
+- 창 방식 6개 국면 모두 CatBoost보다 낮다. R²는 상승기 ① 0.26 (CatBoost 0.47), 조정기 −0.39 (0.19), 상승기 ② 0.45 (0.68), 하락기 −0.04 (0.40), 회복기 0.01 (0.42), 상승기 ③ 0.33 (0.56)이다.
+- 조정기·하락기·회복기에서는 자치구 평균(b1)보다도 낮다. 작은 표형 데이터에서는 트리 앙상블이 유리하다는 판단을 뒷받침한다. 원자료: [`reports/v3/mlp/metrics.csv`](reports/v3/mlp/metrics.csv)
 
 ### 7-2. 어떤 특성이 중요했나
 
@@ -418,6 +397,12 @@ SHAP 중요도는 크기만 알려 준다. 방향(더 오르게 하는지, 덜 �
 > - 창 방식이 시작과 끝에서 **서로 다른 거래**를 비교하기 때문에 생기는 구성 효과다. 고층 거래로 출발점이 높게 잡히면 y가 작아진다.
 > - 성능 기여는 SHAP 기준 1~10%로 크지 않지만, 방향은 해석하지 않는다. 층을 보정한 y는 후속 과제다.
 
+**강건성 점검**
+- 같은 효과 판정 규칙을 두 가지 바꾼 조건에서 다시 적용했다.
+  - **통제 변수 추가(extended):** 가격대·직전 국면 y·회전율·토지거래허가구역을 넣어도 공격형 3특성 × 2방식 **6/6이 유지**됐다.
+  - **동일 가중치:** 셀 가중치를 모두 1로 바꾸면 **5/6이 유지**됐다. 창 방식의 상위 10 브랜드만 "혼합/유보"로 바뀌었다.
+- 원자료: [`reports/v3/robustness/type_comparison.csv`](reports/v3/robustness/type_comparison.csv)
+
 ### 7-4. 누수 점검: 현재값 단지 정보를 빼면?
 
 세대수·주차·난방·복도·시공사·브랜드·연식처럼 **현재 시점 값을 과거에도 같다고 가정한 변수**를 모두 빼고 같은 절차로 다시 평가했다. 결과: [점검 보고서](reports/leakage_audit_v3/audit_report_ko.txt)
@@ -463,7 +448,14 @@ SHAP 중요도는 크기만 알려 준다. 방향(더 오르게 하는지, 덜 �
 **윤리·공정성**
 - 개인정보가 없는 공개 자료만 쓴다. 키는 저장소에 없다.
 - 결과를 **투자 조언으로 쓰면 안 된다.** 사후 분석이고 인과가 아니다.
-- 자치구별 표본·결측이 다르다(K-apt 미등록 단지가 소규모 단지에 몰림). 소규모·비브랜드 단지에 대한 추정이 덜 정확할 수 있다.
+- 자치구별 표본·결측이 다르다(K-apt 미등록 단지가 소규모 단지에 몰림). **집단별 오차**를 저장된 바깥 fold 예측으로 비교했다([`reports/v3/fairness/`](reports/v3/fairness/)).
+  - 300세대 미만 단지의 RMSE가 1,000세대 이상보다 창 방식 6개 국면에서 **1.49–1.88배** 크다(예: 하락기 11.90 vs 7.39).
+  - 상위 10 브랜드가 아닌 단지도 오차가 더 크다(창 방식 하락기 9.12 vs 8.34).
+  - 소규모·비브랜드 단지의 결과는 더 불확실하다. 이 차이는 표본과 결측의 차이이지 인과나 차별의 근거가 아니다.
+
+![집단별 오차](reports/v3/fairness/group_errors.png)
+
+*그림. 세대수·브랜드·강남 3구 여부별 선택 모델과 b1의 가중 RMSE.*
 - 특정 지역·단지를 "좋다·나쁘다"로 낙인찍는 데 쓰지 않도록, 결과는 특성 단위로만 보고한다.
 
 ---
@@ -489,9 +481,17 @@ done
 python tools/v3_performance.py       # reports/v3/perf_bootstrap.csv, metrics_all.csv
 python tools/v3_effects.py           # reports/v3/effects_baseline.csv, types_baseline.csv (수 분)
 python tools/v3_figures.py           # reports/v3/figures/*.png
+
+# 보조 진단 (results/nested_v3 필요, V3 결과는 바꾸지 않음)
+python tools/v3_hyperparam.py run    # reports/v3/hyperparam/*.csv
+python tools/v3_hyperparam.py plot   # fig4_validation_curves.png, fig5_learning_curves.png
+python tools/v3_robustness.py        # reports/v3/robustness/ (extended, 동일 가중치)
+python tools/v3_fairness.py          # reports/v3/fairness/
+python tools/v3_mlp.py               # reports/v3/mlp/metrics.csv
+python tools/v3_supplementary_report.py   # reports/v3/hyperparam/summary.md
 ```
 
-- GitHub Actions(`V3 nested group CV`)에서도 같은 실행을 하고, 결과를 아티팩트로 저장한다.
+- GitHub Actions(`V3 nested group CV`)에서도 같은 실행을 하고, 결과를 아티팩트로 저장한다. 보조 진단은 `v3-supplementary` 워크플로가 같은 V3 산출물을 받아 다시 계산한다.
 - 다른 환경에서 다시 돌려도 12개 표의 RMSE가 소수점 넷째 자리까지 같게 재현되는 것을 확인했다.
 
 | 항목 | 값 |
@@ -499,6 +499,7 @@ python tools/v3_figures.py           # reports/v3/figures/*.png
 | CI 환경 | Python 3.12 (GitHub Actions ubuntu-latest) |
 | 재현 확인 환경 | Python 3.13, numpy 2.5.3, pandas 3.0.5, scikit-learn 1.9.1, catboost 1.2.10, shap 0.54.1, scipy 1.18.1, matplotlib 3.11.2 |
 | 라이브러리 범위 | [`requirements.txt`](requirements.txt) |
+| 정확한 버전 고정 | [`requirements-lock.txt`](requirements-lock.txt) (보조 진단 CI에서 사용) |
 | 난수 시드 | 동 분할 20261103, V3 모델 20261127, 효과 분석 부트스트랩 20261130 |
 
 전처리를 처음부터 다시 하려면 원자료가 필요하다(키 필요). 순서는 [`src/README.md`](src/README.md)에 있다.
@@ -521,10 +522,12 @@ python tools/v3_figures.py           # reports/v3/figures/*.png
 │   ├── eda/                  EDA 모듈
 │   └── model/                V3 중첩 교차검증 (nested_v3.py)
 ├── reports/
-│   ├── v3/                   V3 성능·효과·유형표, 그림
+│   ├── v3/                   V3 성능·효과·유형표, 그림(fig1~5)
+│   │   ├── eda/              학습 동 EDA 그림 12개, 표본 대표성
+│   │   └── hyperparam/, robustness/, fairness/, mlp/   보조 진단
 │   ├── leakage_audit_v3/     누수 점검
 │   └── (그 외 폴더)          전처리 단계별 점검 기록 (crosswalk·access·features 등, 코드가 쓰는 경로)
-├── tools/                    무결성 검증, V3 요약·효과·그림 스크립트
+├── tools/                    무결성 검증, V3 요약·효과·그림, 보조 진단(v3_hyperparam·robustness·fairness·mlp)
 ├── tests/                    테스트
 ├── old/v1, old/v2/           이전 실험 (보존)
 ├── docs/                     데이터 규격, 연구 방법, 결정 기록, 국면 근거, V3 방법, 제안서, 담당파트
@@ -563,4 +566,3 @@ python tools/v3_figures.py           # reports/v3/figures/*.png
 
 
 국내 논문 두 편의 저자·연도·학술지·권호·페이지·DOI와 요약은 KCI에서 직접 확인했다(2026-12-02).
-
