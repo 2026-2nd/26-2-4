@@ -21,20 +21,20 @@ d = pd.read_csv('data/final/아파트_실거래_전처리_2017_2026_v5.csv.xz', 
 
 ## 2. 출처
 
-| 자료 | 출처 | 쓰는 곳 |
-|---|---|---|
-| 아파트 매매 실거래 2017-01 ~ 2026-10 | 국토교통부 실거래가 공개시스템 https://rt.molit.go.kr | 원자료 (`data/raw/`, Git 제외) |
-| 공동주택 단지 목록(세대수·주차·난방·복도·시공사·사용승인일) | 공동주택관리정보시스템 K-apt (서울 열린데이터광장 OA-15818) | `data/raw/seoul_complex.csv` |
-| 건축물대장 총괄표제부·표제부 | 국토교통부 건축HUB (공공데이터포털 `BldRgstHubService`) | `data/buildreg/` |
-| 주소 좌표 | 카카오 로컬 API 주소 검색 | `data/geocoding/kakao_geocode_results.csv` |
-| 철도역 좌표·개통일 | 한국철도공사 역 정보 + 개통 이력(`config/access_history/`) | `data/raw/kric_stations_bbox_20260630.csv` |
-| 학교 위치·설립·폐교 | 학교 기본정보(`schools_page*.json`) + 폐교 이력(`config/access_history/`) | `data/raw/schools_page1.json`, `schools_page2.json` |
-| 공동주택 실거래가격지수, 주택가격동향조사 (서울 아파트) | 한국부동산원 R-ONE https://www.reb.or.kr/r-one | `data/external/rone_*.csv` |
-| 기준금리, 부동산 정책 연혁 | 한국은행, KB부동산 데이터허브 | `data/external/policy_rate_timeline_2017_2026.csv` |
-| 토지거래허가구역 고시 | 서울시 고시(규칙 R1~R7, `src/features/add_brand_tohuh.py` 주석) | `data/features/tohuh_regime_start_by_complex.csv` |
-| 시공능력평가 상위 10개사 | 국토교통부 2025 시공능력평가 | `src/features/add_brand_tohuh.py` |
+| 자료 | 출처 (URL) | 받은 날짜 | 라이선스·이용조건 | 파일 |
+|---|---|---|---|---|
+| 아파트 매매 실거래 2017-01 ~ 2026-10 | 국토교통부 실거래가 공개시스템 조건별 자료제공 https://rt.molit.go.kr/pt/xls/xls.do | 2017–2019년분 2026-11-03, 2020–2026년분 2026-11-02 | 공공데이터. 같은 자료의 공공데이터포털 표시: 이용허락범위 제한 없음 (https://www.data.go.kr/data/15126469/openapi.do) | 원자료 (`data/raw/`, Git 제외) |
+| 공동주택 단지 목록(세대수·주차·난방·복도·시공사·사용승인일) | 서울 열린데이터광장 OA-15818 https://data.seoul.go.kr/dataList/OA-15818/S/1/datasetView.do | 2026-11-01 | 공공누리 1유형 (출처표시) | `data/raw/seoul_complex.csv` |
+| 건축물대장 총괄표제부·표제부 | 국토교통부_건축HUB_건축물대장정보 서비스 https://www.data.go.kr/data/15134735/openapi.do | 2026-11-10 | 이용허락범위 제한 없음 | `data/buildreg/` |
+| 주소 좌표 | 카카오 로컬 API 주소 검색 https://developers.kakao.com/docs/latest/ko/local/dev-guide | 2026-11-08 | 카카오 운영정책: API 응답의 저장·재사용 제한 (README §2-1 주 참고) | `data/geocoding/kakao_geocode_results.csv` |
+| 철도역 좌표·개통일 | 국가철도공단 철도산업정보센터 https://data.kric.go.kr/rips/M_01_01/detail.do?id=32 + 개통 이력(`config/access_history/`) | 2026-11-03 이전 (파일 기준일 2026-06-30) | 공공데이터포털 이용정책 (출처 표시) | `data/raw/kric_stations_bbox_20260630.csv` |
+| 학교 위치·설립·폐교 | 전국초중등학교위치표준데이터 https://www.data.go.kr/data/15021148/standard.do + 폐교 이력(`config/access_history/`) | 2026-11-03 이전 (데이터 기준일 2026-10-01) | 공공데이터포털 이용정책 (출처 표시) | `data/raw/schools_page1.json`, `schools_page2.json` |
+| 공동주택 실거래가격지수, 주택가격동향조사 (서울 아파트) | 한국부동산원 R-ONE https://www.reb.or.kr/r-one (A_2024_00178, A_2024_00045) | 2026-11-04 | R-ONE 이용약관 제10조: 저작자·출처 표시 조건으로 자유 이용 | `data/external/rone_*.csv` |
+| 기준금리, 부동산 정책 연혁 | 한국은행 https://www.bok.or.kr/portal/singl/baseRate/list.do?dataSeCd=01&menuNo=200643, KB부동산 데이터허브 https://data.kbland.kr/publicdata/real-estate-policy | 2026-11-04 | 사실 정보(날짜·금리)만 정리, 출처 표시 | `data/external/policy_rate_timeline_2017_2026.csv` |
+| 토지거래허가구역 고시 | 서울시 고시(규칙 R1~R7, `src/features/add_brand_tohuh.py` 주석) | 2026-11-07 | 고시는 저작권법 제7조상 보호 대상 아님 | `data/features/tohuh_regime_start_by_complex.csv` |
+| 시공능력평가 상위 10개사 | 국토교통부 2025 시공능력평가 | 2026-11-07 | 업체명(사실 정보)만 사용 | `src/features/add_brand_tohuh.py` |
 
-API 키는 저장소에 없다. 수집 스크립트는 환경변수(`KAKAO_REST_API_KEY`, `DATA_GO_KR_KEY`)에서만 읽는다.
+받은 날짜 근거는 README §2-1 아래 주에 있다.
 
 ## 3. 버전
 
